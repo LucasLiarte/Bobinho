@@ -66,6 +66,19 @@
     <h1 id="mood-title">Bobinho tá feliz da vida</h1>
     <p id="last-action" class="sub small"></p>
 
+    <div id="life" class="life">
+      <div class="life-row"><span id="days">🎂 Nasceu hoje</span><span id="level">⭐ Nível 1</span></div>
+      <div class="xpbar"><i id="xp-bar"></i></div>
+      <p id="xp-text" class="hint">0/50 XP pro próximo nível</p>
+    </div>
+
+    <div id="dead-card" class="card dead-card hidden">
+      <p id="dead-text" class="sub"></p>
+      <p class="hint">Cuidar não adianta mais. Vocês podem adotar outro com o mesmo código: o seu amor não precisa entrar de novo.</p>
+      <input id="rebirth-name" class="field" maxlength="20" placeholder="Nome do novo bichinho" value="Bobinho">
+      <button id="rebirth" class="btn gold">Adotar outro Bobinho</button>
+    </div>
+
     <div class="card stats">
       <div class="stat"><span class="emoji">🍓</span><span class="label">Barriguinha</span><div class="bar"><i id="bar-hunger"></i></div><span id="val-hunger" class="val"></span></div>
       <div class="stat"><span class="emoji">🌙</span><span class="label">Energia</span><div class="bar"><i id="bar-energy"></i></div><span id="val-energy" class="val"></span></div>
@@ -73,7 +86,8 @@
       <div class="stat"><span class="emoji">🫧</span><span class="label">Limpeza</span><div class="bar"><i id="bar-clean"></i></div><span id="val-clean" class="val"></span></div>
     </div>
 
-    <div class="actions">
+    <p id="care-hint" class="hint">Cada cuidado dá +50%. Você pode usar cada um 1 vez a cada 6 horas.</p>
+    <div id="care-actions" class="actions">
       <button class="care" data-action="feed"><span>🍓</span>Comida</button>
       <button class="care" data-action="pet"><span>💛</span>Carinho</button>
       <button class="care" data-action="bath"><span>🫧</span>Banho</button>

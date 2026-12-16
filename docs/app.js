@@ -55,7 +55,20 @@ const store = {
 let pet = store.pet;
 let notes = [];
 let games = [];
+let cooldowns = {};    // ação -> quando libera de novo pra este celular (ISO)
+let clockOffset = 0;   // diferença entre o relógio do servidor e o do celular
+let lastLevel = null;
 let busy = false;
+
+const serverNow = () => Date.now() + clockOffset;
+
+// Nível: do nível N pro N+1 precisa de 50*N XP (nível 2 = 50, 3 = 150, 4 = 300...).
+const xpForLevel = (lv) => 25 * lv * (lv - 1);
+function levelOf(xp) {
+  let lv = 1;
+  while (xp >= xpForLevel(lv + 1)) lv++;
+  return lv;
+}
 
 // ---------- Supabase ----------
 
@@ -207,13 +220,51 @@ function route() {
   }
 }
 
+function daysText(n) {
+  if (n <= 0) return "Nasceu hoje";
+  return n === 1 ? "1 dia de vida" : `${n} dias de vida`;
+}
+
+function renderLife(p, dead) {
+  const end = dead ? new Date(p.died_at).getTime() : serverNow();
+  const days = Math.max(0, Math.floor((end - new Date(p.born_at || p.created_at).getTime()) / 86400000));
+  const xp = p.xp || 0;
+  const lv = levelOf(xp);
+  const from = xpForLevel(lv), to = xpForLevel(lv + 1);
+  $("days").textContent = `🎂 ${daysText(days)}`;
+  $("level").textContent = `⭐ Nível ${lv}`;
+  $("xp-bar").style.width = `${((xp - from) / (to - from)) * 100}%`;
+  $("xp-text").textContent = `${xp - from}/${to - from} XP pro nível ${lv + 1}`;
+
+  // Subiu de nível desde a última vez que olhamos?
+  if (lastLevel !== null && lv > lastLevel && !dead) {
+    toast(`${p.name} subiu pro nível ${lv}! 🎉`);
+    float("🎉");
+  }
+  lastLevel = lv;
+  return days;
+}
+
 function renderPet() {
   if (!pet) return;
-  const p = decayed(pet);
-  const mood = moodOf(p);
+  const dead = !!pet.died_at;
+  const p = dead ? decayed(pet, new Date(pet.died_at).getTime()) : decayed(pet);
+  const mood = dead ? "sad" : moodOf(p);
   drawBobinho($("pet-bobinho"), mood);
-  $("mood-title").textContent = `${p.name} ${MOODS[mood]}`;
+  $("pet-bobinho").classList.toggle("dead", dead);
+  $("pet").classList.toggle("is-dead", dead);
+  $("dead-card").classList.toggle("hidden", !dead);
+  $("mood-title").textContent = dead ? `💔 ${p.name} virou estrelinha` : `${p.name} ${MOODS[mood]}`;
   document.querySelectorAll(".pet-name").forEach((el) => (el.textContent = p.name));
+
+  const days = renderLife(p, dead);
+  if (dead) {
+    const nth = pet.generation > 1 ? ` Foi o ${pet.generation}º bichinho de vocês.` : "";
+    $("dead-text").textContent =
+      `${p.name} viveu ${days === 0 ? "menos de 1 dia" : days === 1 ? "1 dia" : `${days} dias`} e chegou ao nível ${levelOf(p.xp || 0)}.${nth} ` +
+      "Duas necessidades chegaram a 0% 😢";
+  }
+  updateCareButtons();
 
   for (const k of ["hunger", "energy", "love", "clean"]) {
     const v = Math.round(p[k]);
@@ -296,7 +347,36 @@ async function guarded(work) {
     busy = false;
     document.querySelectorAll("button").forEach((b) => (b.disabled = false));
     updatePairButtons();
+    updateCareButtons();
   }
+}
+
+// ---------- limite de cuidados (6 horas por pessoa, por cuidado) ----------
+
+function waitText(ms) {
+  const min = Math.max(1, Math.ceil(ms / 60000));
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60), m = min % 60;
+  return m ? `${h}h ${m}min` : `${h}h`;
+}
+
+function updateCareButtons() {
+  const now = serverNow();
+  document.querySelectorAll(".care").forEach((btn) => {
+    const until = cooldowns[btn.dataset.action] ? new Date(cooldowns[btn.dataset.action]).getTime() : 0;
+    const cooling = until > now;
+    let cd = btn.querySelector(".cd");
+    if (cooling && !cd) {
+      cd = document.createElement("small");
+      cd.className = "cd";
+      btn.appendChild(cd);
+    }
+    if (cd) cd.textContent = cooling ? `⏳ ${waitText(until - now)}` : "";
+    if (!cooling && cd) cd.remove();
+    btn.classList.toggle("cooling", cooling);
+    if (cooling) btn.disabled = true;
+    else if (!busy) btn.disabled = false;
+  });
 }
 
 function updatePairButtons() {
@@ -343,10 +423,30 @@ document.querySelectorAll(".care").forEach((btn) =>
   btn.addEventListener("click", () =>
     guarded(async () => {
       const action = btn.dataset.action;
-      float(ACTIONS[action].emoji);
-      if (navigator.vibrate) navigator.vibrate(15);
-      const p = await rpc("care", { p_code: store.code, p_action: action, p_actor: store.name || "Alguém" });
+      if (btn.classList.contains("cooling")) return;
+      let p;
+      try {
+        p = await rpc("care", {
+          p_code: store.code, p_action: action, p_actor: store.name || "Alguém", p_device: store.device,
+        });
+      } catch (e) {
+        const msg = String(e.message || e);
+        if (msg.includes('"espera"')) {
+          toast("Você já fez esse cuidado. Espera um pouquinho ⏳");
+          await refresh(); // pega a hora certa em que libera
+          return;
+        }
+        if (msg.includes('"morreu"')) {
+          toast("Ele virou estrelinha 💔");
+          await refresh();
+          return;
+        }
+        throw e;
+      }
       if (p) {
+        float(ACTIONS[action].emoji);
+        if (navigator.vibrate) navigator.vibrate(15);
+        cooldowns[action] = new Date(serverNow() + 6 * 3600000).toISOString();
         setPet(p);
         notifyPartner();
       }
@@ -741,9 +841,12 @@ $("leave").addEventListener("click", async () => {
 async function refresh() {
   if (!store.code || document.hidden) return;
   try {
-    const st = await rpcValue("get_state", { p_code: store.code });
+    const st = await rpcValue("get_state", { p_code: store.code, p_device: store.device });
     if (st && st.pet) {
+      if (st.now) clockOffset = new Date(st.now).getTime() - Date.now();
+      cooldowns = st.cooldowns || {};
       setPet(st.pet);
+      updateCareButtons();
       setNotes(st.notes);
       setGames(st.games);
     } else {
@@ -757,7 +860,19 @@ async function refresh() {
 }
 
 setInterval(refresh, 4000);          // vê se seu amor cuidou dele
-setInterval(() => { renderPet(); setNotes(notes); }, 30000); // necessidades caindo, recados sumindo
+setInterval(() => { renderPet(); setNotes(notes); }, 30000); // necessidades caindo, recados sumindo, tempo de espera
+
+$("rebirth").addEventListener("click", () =>
+  guarded(async () => {
+    const p = await rpc("rebirth_pet", { p_code: store.code, p_name: $("rebirth-name").value.trim() || "Bobinho" });
+    if (!p) return;
+    cooldowns = {};
+    lastLevel = null;
+    setPet(p);
+    float("🐣");
+    toast(`Bem-vindo, ${p.name}! Cuidem bem dele 💛`);
+  })
+);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { refresh(); renderPet(); } });
 
 // ---------- estrelinhas e início ----------

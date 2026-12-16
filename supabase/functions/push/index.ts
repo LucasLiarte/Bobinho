@@ -152,12 +152,26 @@ Deno.serve(async (req) => {
       let sent = 0;
       for (const a of alerts ?? []) {
         const { data: subs } = await db.from("push_subs").select("endpoint, p256dh, auth").eq("pet_code", a.pet_code);
-        const text = a.lowest < 15
+        const text = a.second < 20
+          ? `⚠️ ${a.pet_name} tá quase morrendo! Se duas necessidades chegarem a 0%, ele morre. Cuida dele logo 🥺`
+          : a.lowest < 15
           ? `${a.pet_name} tá tristinho 😢 Cuida dele?`
           : `${a.pet_name} ${NEEDS[a.need] ?? "precisa de você"}`;
         sent += await send(subs ?? [], { title: "Bobinho", body: text });
       }
-      return json({ alerts: alerts?.length ?? 0, sent });
+
+      // Quem morreu: avisa uma vez só (de madrugada o aviso espera até as 8h).
+      const { data: deaths, error: deathErr } = await db.rpc("claim_death_alerts");
+      if (deathErr) throw deathErr;
+      for (const d of deaths ?? []) {
+        const { data: subs } = await db.from("push_subs").select("endpoint, p256dh, auth").eq("pet_code", d.pet_code);
+        const dias = d.days === 1 ? "1 dia" : `${d.days} dias`;
+        sent += await send(subs ?? [], {
+          title: `💔 ${d.pet_name} virou estrelinha`,
+          body: `Ele viveu ${dias}. Abre o app pra adotar outro Bobinho.`,
+        });
+      }
+      return json({ alerts: alerts?.length ?? 0, deaths: deaths?.length ?? 0, sent });
     }
 
     return json({ error: "tipo desconhecido" }, 400);
