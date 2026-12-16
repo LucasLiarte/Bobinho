@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Bobinho</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#152243">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Bobinho">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="sky" aria-hidden="true">
+    <div class="swirl swirl-1"></div>
+    <div class="swirl swirl-2"></div>
+    <div class="stars"></div>
+  </div>
+
+  <!-- Dica pra instalar (aparece só no Safari, fora do app instalado) -->
+  <section id="install" class="screen hidden">
+    <div class="bobinho" data-mood="happy"></div>
+    <h1>Me coloca na sua tela de início!</h1>
+    <ol class="steps">
+      <li>Toque em <b>Compartilhar</b> <svg class="ios-share" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M6 11H5v10h14V11h-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg> lá embaixo no Safari</li>
+      <li>Escolha <b>Adicionar à Tela de Início</b></li>
+      <li>Abra o <b>Bobinho</b> pelo ícone novo</li>
+    </ol>
+    <p class="hint">Faça tudo pelo ícone: o app instalado guarda o código do casal separado do Safari.</p>
+    <button id="skip-install" class="link">Continuar no navegador mesmo</button>
+  </section>
+
+  <!-- Juntar o casal -->
+  <section id="pair" class="screen hidden">
+    <div class="bobinho" data-mood="happy"></div>
+    <h1>Oi! Eu sou o Bobinho</h1>
+    <p class="sub">Vocês dois vão cuidar de mim,<br>cada um no seu celular.</p>
+
+    <input id="name" class="field" placeholder="Seu nome" maxlength="30" autocomplete="given-name">
+    <button id="adopt" class="btn gold">Adotar o Bobinho</button>
+
+    <div class="or"><span></span>ou<span></span></div>
+
+    <input id="join-code" class="field code" placeholder="Código que seu amor te mandou" maxlength="6"
+           autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false">
+    <button id="join" class="btn outline">Entrar com o código</button>
+  </section>
+
+  <!-- Tela do Bobinho -->
+  <section id="pet" class="screen hidden">
+    <button id="open-settings" class="icon-btn" aria-label="Ajustes">⚙︎</button>
+
+    <div id="pet-bobinho" class="bobinho big" data-mood="happy"></div>
+    <div id="floaters" aria-hidden="true"></div>
+
+    <h1 id="mood-title">Bobinho tá feliz da vida</h1>
+    <p id="last-action" class="sub small"></p>
+
+    <div class="card stats">
+      <div class="stat"><span class="emoji">🍓</span><span class="label">Barriguinha</span><div class="bar"><i id="bar-hunger"></i></div><span id="val-hunger" class="val"></span></div>
+      <div class="stat"><span class="emoji">🌙</span><span class="label">Energia</span><div class="bar"><i id="bar-energy"></i></div><span id="val-energy" class="val"></span></div>
+      <div class="stat"><span class="emoji">💛</span><span class="label">Carinho</span><div class="bar"><i id="bar-love"></i></div><span id="val-love" class="val"></span></div>
+      <div class="stat"><span class="emoji">🫧</span><span class="label">Limpeza</span><div class="bar"><i id="bar-clean"></i></div><span id="val-clean" class="val"></span></div>
+    </div>
+
+    <div class="actions">
+      <button class="care" data-action="feed"><span>🍓</span>Comida</button>
+      <button class="care" data-action="pet"><span>💛</span>Carinho</button>
+      <button class="care" data-action="bath"><span>🫧</span>Banho</button>
+      <button class="care" data-action="sleep"><span>🌙</span>Dormir</button>
+    </div>
+
+    <button id="notify" class="btn outline hidden">🔔 Me avisar quando ele precisar</button>
+  </section>
+
+  <!-- Ajustes -->
+  <div id="settings" class="sheet hidden" role="dialog" aria-modal="true">
+    <div class="sheet-body card">
+      <h2>Ajustes</h2>
+      <p class="label-small">Código do casal</p>
+      <p id="settings-code" class="big-code">------</p>
+      <button id="share" class="btn gold">Mandar pro meu amor</button>
+
+      <p class="label-small">Seu nome</p>
+      <input id="settings-name" class="field" maxlength="30">
+
+      <button id="close-settings" class="btn outline">Pronto</button>
+      <button id="leave" class="link danger">Desconectar deste Bobinho</button>
+      <p class="hint">O Bobinho continua existindo. Dá pra voltar com o mesmo código.</p>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
