@@ -1,5 +1,5 @@
 // Guarda o app no celular pra abrir rápido. Mude a versão quando trocar algum arquivo.
-const CACHE = "bobinho-v3";
+const CACHE = "bobinho-v4";
 const FILES = ["./", "index.html", "style.css", "app.js", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",
   ...["happy", "ok", "hungry", "sleepy", "lonely", "dirty", "sad"].map((m) => `img/${m}.jpg`)];

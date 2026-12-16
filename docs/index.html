@@ -57,8 +57,11 @@
   <section id="pet" class="screen hidden">
     <button id="open-settings" class="icon-btn" aria-label="Ajustes">⚙︎</button>
 
-    <div id="pet-bobinho" class="bobinho big" data-mood="happy"></div>
-    <div id="floaters" aria-hidden="true"></div>
+    <div class="stage">
+      <div id="pet-bobinho" class="bobinho big" data-mood="happy"></div>
+      <div id="notes" class="notes"></div>
+      <div id="floaters" aria-hidden="true"></div>
+    </div>
 
     <h1 id="mood-title">Bobinho tá feliz da vida</h1>
     <p id="last-action" class="sub small"></p>
@@ -77,6 +80,11 @@
       <button class="care" data-action="sleep"><span>🌙</span>Dormir</button>
     </div>
 
+    <div class="extras">
+      <button id="open-note" class="btn outline">💌 Recado</button>
+      <button id="open-games" class="btn outline">🎮 Joguinhos<b id="games-badge" class="badge hidden"></b></button>
+    </div>
+
     <button id="notify" class="btn outline hidden">🔔 Me avisar quando ele precisar</button>
   </section>
 
@@ -91,9 +99,53 @@
       <p class="label-small">Seu nome</p>
       <input id="settings-name" class="field" maxlength="30">
 
+      <p class="label-small">Nome do bichinho</p>
+      <input id="settings-petname" class="field" maxlength="20" placeholder="Bobinho">
+
       <button id="close-settings" class="btn outline">Pronto</button>
       <button id="leave" class="link danger">Desconectar deste Bobinho</button>
       <p class="hint">O Bobinho continua existindo. Dá pra voltar com o mesmo código.</p>
+    </div>
+  </div>
+
+  <!-- Recado -->
+  <div id="note-sheet" class="sheet hidden" role="dialog" aria-modal="true">
+    <div class="sheet-body card">
+      <h2>💌 Deixar um recado</h2>
+      <p class="hint">Fica flutuando do lado do <span class="pet-name">Bobinho</span> e depois some.</p>
+      <textarea id="note-text" class="field note-field" maxlength="140" rows="3" placeholder="Escreve algo fofo…"></textarea>
+      <p id="note-count" class="hint right">0/140</p>
+      <p class="label-small">Fica no ar por</p>
+      <div id="note-hours" class="chips">
+        <button data-hours="1">1h</button>
+        <button data-hours="3" class="on">3h</button>
+        <button data-hours="6">6h</button>
+        <button data-hours="12">12h</button>
+      </div>
+      <button id="send-note" class="btn gold" disabled>Enviar recado</button>
+      <div id="note-list" class="note-list"></div>
+      <button class="btn outline close-sheet">Fechar</button>
+    </div>
+  </div>
+
+  <!-- Joguinhos -->
+  <div id="games-sheet" class="sheet hidden" role="dialog" aria-modal="true">
+    <div class="sheet-body card">
+      <div id="games-list">
+        <h2>🎮 Joguinhos</h2>
+        <p class="hint">Cada um joga na sua vez, quando abrir o app. Quando um jogo acaba, o <span class="pet-name">Bobinho</span> ganha carinho 💛</p>
+        <div id="game-cards" class="game-cards"></div>
+        <button class="btn outline close-sheet">Fechar</button>
+      </div>
+      <div id="game-view" class="hidden">
+        <h2 id="game-title"></h2>
+        <p id="game-players" class="players"></p>
+        <p id="game-status" class="game-status"></p>
+        <div id="board" class="board"></div>
+        <button id="game-again" class="btn gold hidden">Jogar de novo</button>
+        <button id="game-back" class="btn outline">Voltar</button>
+        <button id="game-forfeit" class="link danger hidden">Desistir</button>
+      </div>
     </div>
   </div>
 

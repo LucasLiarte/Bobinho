@@ -15,7 +15,14 @@ const ACTIONS = {
   pet: { emoji: "💛", past: "fez carinho" },
   bath: { emoji: "🫧", past: "deu banho" },
   sleep: { emoji: "🌙", past: "pôs pra dormir" },
+  play: { emoji: "🎮", past: "brincou com ele" },
 };
+
+const GAMES = {
+  velha: { name: "Jogo da velha", icon: "⭕", cells: 9 },
+  lig4: { name: "Lig 4", icon: "🟡", cells: 42 },
+};
+const MARK = { X: "⭐", O: "🌙" };
 
 const MOODS = {
   happy: "tá feliz da vida",
@@ -46,6 +53,8 @@ const store = {
 };
 
 let pet = store.pet;
+let notes = [];
+let games = [];
 let busy = false;
 
 // ---------- Supabase ----------
@@ -123,12 +132,12 @@ async function syncSubscription() {
   if (sub) saveSubscription(sub).catch(() => {});
 }
 
-// Avisa o outro celular. Se falhar, tudo bem: o cuidado já foi salvo.
-function notifyPartner() {
+// Avisa o outro celular. Se falhar, tudo bem: o que importa já foi salvo.
+function notifyPartner(extra = { type: "care" }) {
   fetch(`${SUPABASE_URL}/functions/v1/push`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ type: "care", code: store.code, device: store.device }),
+    body: JSON.stringify({ code: store.code, device: store.device, ...extra }),
   }).catch(() => {});
 }
 
@@ -204,6 +213,7 @@ function renderPet() {
   const mood = moodOf(p);
   drawBobinho($("pet-bobinho"), mood);
   $("mood-title").textContent = `${p.name} ${MOODS[mood]}`;
+  document.querySelectorAll(".pet-name").forEach((el) => (el.textContent = p.name));
 
   for (const k of ["hunger", "energy", "love", "clean"]) {
     const v = Math.round(p[k]);
@@ -358,6 +368,7 @@ $("skip-install").addEventListener("click", () => {
 function openSettings() {
   $("settings-code").textContent = store.code || "------";
   $("settings-name").value = store.name;
+  $("settings-petname").value = pet?.name || "Bobinho";
   $("settings").classList.remove("hidden");
 }
 
@@ -365,11 +376,337 @@ function closeSettings() {
   const n = $("settings-name").value.trim();
   if (n) store.name = n;
   $("settings").classList.add("hidden");
+
+  const petName = $("settings-petname").value.trim();
+  if (petName && pet && petName !== pet.name) {
+    guarded(async () => {
+      const p = await rpc("rename_pet", { p_code: store.code, p_name: petName });
+      if (p) {
+        setPet(p);
+        toast(`Agora ele se chama ${p.name} 💛`);
+      }
+    });
+  }
 }
 
 $("open-settings").addEventListener("click", openSettings);
 $("close-settings").addEventListener("click", closeSettings);
 $("settings").addEventListener("click", (e) => { if (e.target.id === "settings") closeSettings(); });
+
+// Folhas de recado e jogos: fecham pelo botão ou tocando fora.
+function closeSheet(id) {
+  $(id).classList.add("hidden");
+}
+for (const id of ["note-sheet", "games-sheet"]) {
+  $(id).addEventListener("click", (e) => {
+    if (e.target.id === id || e.target.classList.contains("close-sheet")) closeSheet(id);
+  });
+}
+
+// ---------- recados ----------
+
+const MAX_BUBBLES = 4;
+
+function hoursLeft(iso) {
+  const min = Math.max(1, Math.round((new Date(iso).getTime() - Date.now()) / 60000));
+  return min < 60 ? `some em ${min} min` : `some em ${Math.round(min / 60)}h`;
+}
+
+function setNotes(list) {
+  const now = Date.now();
+  list = (list || []).filter((n) => new Date(n.expires_at).getTime() > now);
+  const key = list.map((n) => n.id).join();
+  notes = list;
+  if (key !== setNotes.key) {
+    setNotes.key = key;
+    renderNotes();
+  } else {
+    // Só atualiza o "some em ..." sem refazer a animação.
+    document.querySelectorAll(".bubble").forEach((b) => {
+      const n = notes.find((x) => x.id === b.dataset.id);
+      if (n) b.querySelector(".meta").textContent = `${n.author} · ${hoursLeft(n.expires_at)}`;
+    });
+  }
+  if (!$("note-sheet").classList.contains("hidden")) renderNoteList();
+}
+
+function renderNotes() {
+  const box = $("notes");
+  box.innerHTML = "";
+  notes.slice(-MAX_BUBBLES).forEach((n, i) => {
+    const b = document.createElement("div");
+    b.className = `bubble s${i}` + (n.device_id === store.device ? " mine" : "");
+    b.dataset.id = n.id;
+    b.style.animationDelay = `0s, ${i * 0.7}s`;
+    const text = document.createElement("span");
+    text.className = "text";
+    text.textContent = n.body;
+    const meta = document.createElement("span");
+    meta.className = "meta";
+    meta.textContent = `${n.author} · ${hoursLeft(n.expires_at)}`;
+    b.append(text, meta);
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toast(`💌 ${n.author}: ${n.body}`);
+    });
+    box.appendChild(b);
+  });
+}
+
+function renderNoteList() {
+  const box = $("note-list");
+  box.innerHTML = "";
+  if (!notes.length) return;
+  const title = document.createElement("p");
+  title.className = "label-small";
+  title.textContent = notes.length > MAX_BUBBLES
+    ? `Recados no ar (${notes.length}, aparecem os ${MAX_BUBBLES} mais novos)`
+    : "Recados no ar";
+  box.appendChild(title);
+  for (const n of [...notes].reverse()) {
+    const row = document.createElement("div");
+    row.className = "note-row";
+    const txt = document.createElement("div");
+    txt.textContent = n.body;
+    const small = document.createElement("small");
+    small.textContent = `${n.author} · ${hoursLeft(n.expires_at)}`;
+    txt.appendChild(small);
+    row.appendChild(txt);
+    if (n.device_id === store.device) {
+      const del = document.createElement("button");
+      del.textContent = "Apagar";
+      del.addEventListener("click", () =>
+        guarded(async () => {
+          await rpcValue("delete_note", { p_code: store.code, p_id: n.id, p_device: store.device });
+          setNotes(notes.filter((x) => x.id !== n.id));
+        })
+      );
+      row.appendChild(del);
+    }
+    box.appendChild(row);
+  }
+}
+
+let noteHours = 3;
+
+$("open-note").addEventListener("click", () => {
+  $("note-text").value = "";
+  updateNoteCount();
+  renderNoteList();
+  $("note-sheet").classList.remove("hidden");
+  $("note-text").focus();
+});
+
+function updateNoteCount() {
+  const len = $("note-text").value.trim().length;
+  $("note-count").textContent = `${$("note-text").value.length}/140`;
+  $("send-note").disabled = len === 0;
+}
+$("note-text").addEventListener("input", updateNoteCount);
+
+$("note-hours").addEventListener("click", (e) => {
+  const btn = e.target.closest("button");
+  if (!btn) return;
+  noteHours = Number(btn.dataset.hours);
+  $("note-hours").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === btn));
+});
+
+$("send-note").addEventListener("click", () =>
+  guarded(async () => {
+    const body = $("note-text").value.trim();
+    if (!body) return;
+    const n = await rpc("send_note", {
+      p_code: store.code, p_device: store.device, p_author: store.name || "Alguém", p_body: body, p_hours: noteHours,
+    });
+    if (!n) return;
+    setNotes([...notes.filter((x) => x.id !== n.id), n]);
+    notifyPartner({ type: "note", id: n.id });
+    closeSheet("note-sheet");
+    float("💌");
+    toast("Recado enviado 💌");
+  })
+);
+
+// ---------- joguinhos ----------
+
+let openGameKind = null;   // qual jogo está aberto na tela, se algum
+let seenTurns = new Set(); // pra avisar "sua vez" uma vez só
+
+function myMark(g) {
+  if (g.x_device === store.device) return "X";
+  if (g.o_device === store.device) return "O";
+  if (!g.o_device) return "O"; // ainda ninguém entrou como lua: seria você
+  return null;
+}
+const isMyTurn = (g) => g && g.status === "playing" && g.turn === myMark(g);
+const nameOf = (g, m) => (m === "X" ? g.x_name : g.o_name) || "seu amor";
+const gameOf = (kind) => games.find((g) => g.kind === kind);
+
+function setGames(list) {
+  const before = JSON.stringify(games);
+  games = list || [];
+  if (JSON.stringify(games) === before) return;
+
+  const mine = games.filter(isMyTurn);
+  $("games-badge").textContent = mine.length;
+  $("games-badge").classList.toggle("hidden", mine.length === 0);
+
+  // Avisa quando chega a sua vez (uma vez por jogada do outro).
+  for (const g of mine) {
+    const key = `${g.id}:${g.updated_at}`;
+    if (!seenTurns.has(key) && g.last_pos !== null && openGameKind !== g.kind) {
+      toast(`Sua vez no ${GAMES[g.kind].name}! 🎮`);
+    }
+    seenTurns.add(key);
+  }
+
+  if (!$("games-sheet").classList.contains("hidden")) {
+    openGameKind ? renderGame() : renderGameCards();
+  }
+}
+
+function cardLine(g) {
+  if (!g) return "Começar uma partida";
+  if (g.status === "playing") {
+    if (isMyTurn(g)) return "Sua vez!";
+    if (!myMark(g)) return "Jogo de vocês dois";
+    return `Vez de ${nameOf(g, g.turn)}`;
+  }
+  if (g.status === "draw") return "Última: empate · jogar de novo";
+  return `Última: ${nameOf(g, g.winner)} ganhou · jogar de novo`;
+}
+
+function renderGameCards() {
+  const box = $("game-cards");
+  box.innerHTML = "";
+  for (const kind of Object.keys(GAMES)) {
+    const g = gameOf(kind);
+    const card = document.createElement("button");
+    card.className = "game-card" + (isMyTurn(g) ? " turn" : "");
+    card.innerHTML = `<span class="icon">${GAMES[kind].icon}</span><span><b></b><small></small></span>`;
+    card.querySelector("b").textContent = GAMES[kind].name;
+    card.querySelector("small").textContent = cardLine(g);
+    card.addEventListener("click", () => openGame(kind));
+    box.appendChild(card);
+  }
+}
+
+function openGame(kind) {
+  const g = gameOf(kind);
+  if (g && g.status === "playing") {
+    openGameKind = kind;
+    renderGame();
+  } else {
+    startGame(kind);
+  }
+}
+
+function startGame(kind) {
+  guarded(async () => {
+    const g = await rpc("start_game", {
+      p_code: store.code, p_device: store.device, p_name: store.name || "Alguém", p_kind: kind,
+    });
+    if (!g) return;
+    games = [...games.filter((x) => x.kind !== kind), g];
+    openGameKind = kind;
+    renderGame();
+  });
+}
+
+function statusText(g) {
+  const me = myMark(g);
+  if (g.status === "playing") {
+    if (!me) return `Vez de ${nameOf(g, g.turn)}`;
+    if (g.turn === me) return g.last_pos === null ? "Você começa! Sua vez" : "Sua vez!";
+    return `Esperando ${nameOf(g, g.turn)} jogar…`;
+  }
+  if (g.status === "draw") return "Deu empate! 🤝";
+  if (g.forfeit) return g.winner === me ? `${nameOf(g, g.winner === "X" ? "O" : "X")} desistiu. Vitória sua! 🏆` : "Você desistiu 🏳️";
+  return g.winner === me ? "Você ganhou! 🏆" : `${nameOf(g, g.winner)} ganhou 😝`;
+}
+
+function renderGame() {
+  const g = gameOf(openGameKind);
+  if (!g) return backToGames();
+  $("games-list").classList.add("hidden");
+  $("game-view").classList.remove("hidden");
+
+  $("game-title").textContent = `${GAMES[g.kind].icon} ${GAMES[g.kind].name}`;
+  $("game-players").textContent = `${MARK.X} ${g.x_name}   vs   ${MARK.O} ${g.o_name || "seu amor"}`;
+  $("game-status").textContent = statusText(g);
+
+  const board = $("board");
+  const prev = board.dataset.board;
+  board.className = `board ${g.kind}` + (isMyTurn(g) ? "" : " locked");
+  board.innerHTML = "";
+  const win = new Set(g.win_line || []);
+  const cols = g.kind === "velha" ? 3 : 7;
+  [...g.board].forEach((c, i) => {
+    const cell = document.createElement("button");
+    cell.className = "cell" + (c !== "." ? ` ${c}` : "");
+    if (g.kind === "velha" && c !== ".") cell.textContent = MARK[c];
+    if (i === g.last_pos && g.status === "playing") cell.classList.add("last");
+    if (win.has(i)) cell.classList.add("win");
+    if (prev && prev[i] === "." && c !== ".") cell.classList.add("pop");
+    cell.setAttribute("aria-label", c === "." ? `casa ${i + 1} vazia` : `casa ${i + 1}: ${c === "X" ? "estrela" : "lua"}`);
+    cell.addEventListener("click", () => play(g, g.kind === "velha" ? i : i % cols));
+    board.appendChild(cell);
+  });
+  board.dataset.board = g.board;
+
+  const done = g.status !== "playing";
+  $("game-again").classList.toggle("hidden", !done);
+  $("game-forfeit").classList.toggle("hidden", done || !myMark(g) || (g.o_device === null && myMark(g) === "O"));
+}
+
+function play(g, pos) {
+  if (!isMyTurn(g) || busy) return;
+  if (g.kind === "velha" && g.board[pos] !== ".") return;
+  if (g.kind === "lig4" && g.board[pos] !== ".") return toast("Essa coluna tá cheia!");
+  guarded(async () => {
+    if (navigator.vibrate) navigator.vibrate(12);
+    const ng = await rpc("game_move", {
+      p_code: store.code, p_game: g.id, p_device: store.device, p_name: store.name || "Alguém", p_pos: pos,
+    });
+    if (!ng) return;
+    games = games.map((x) => (x.id === ng.id ? ng : x));
+    renderGame();
+    notifyPartner({ type: "turn", game: ng.id });
+    if (ng.status !== "playing") {
+      toast(`${pet?.name || "Bobinho"} adorou ver vocês brincando! +15 carinho 💛`);
+      refresh();
+    }
+  });
+}
+
+function backToGames() {
+  openGameKind = null;
+  $("board").dataset.board = "";
+  $("game-view").classList.add("hidden");
+  $("games-list").classList.remove("hidden");
+  renderGameCards();
+}
+
+$("open-games").addEventListener("click", () => {
+  backToGames();
+  $("games-sheet").classList.remove("hidden");
+  // Se é a sua vez em algum jogo, já abre nele.
+  const mine = games.find(isMyTurn);
+  if (mine) openGame(mine.kind);
+});
+$("game-back").addEventListener("click", backToGames);
+$("game-again").addEventListener("click", () => startGame(openGameKind));
+$("game-forfeit").addEventListener("click", () => {
+  const g = gameOf(openGameKind);
+  if (!g || !confirm("Desistir dessa partida? Seu amor ganha.")) return;
+  guarded(async () => {
+    const ng = await rpc("forfeit_game", { p_code: store.code, p_game: g.id, p_device: store.device });
+    if (!ng) return;
+    games = games.map((x) => (x.id === ng.id ? ng : x));
+    renderGame();
+    notifyPartner({ type: "turn", game: ng.id });
+  });
+});
 
 $("share").addEventListener("click", async () => {
   const text = `Vem cuidar do Bobinho comigo! 💛\nAbre ${location.origin + location.pathname} no Safari, adiciona na tela de início e entra com o código: ${store.code}`;
@@ -404,9 +741,12 @@ $("leave").addEventListener("click", async () => {
 async function refresh() {
   if (!store.code || document.hidden) return;
   try {
-    const p = await rpc("get_pet", { p_code: store.code });
-    if (p) setPet(p);
-    else {
+    const st = await rpcValue("get_state", { p_code: store.code });
+    if (st && st.pet) {
+      setPet(st.pet);
+      setNotes(st.notes);
+      setGames(st.games);
+    } else {
       // O servidor respondeu que esse Bobinho não existe mais.
       store.code = null;
       store.pet = null;
@@ -417,7 +757,7 @@ async function refresh() {
 }
 
 setInterval(refresh, 4000);          // vê se seu amor cuidou dele
-setInterval(renderPet, 30000);       // necessidades caindo com o tempo
+setInterval(() => { renderPet(); setNotes(notes); }, 30000); // necessidades caindo, recados sumindo
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { refresh(); renderPet(); } });
 
 // ---------- estrelinhas e início ----------
